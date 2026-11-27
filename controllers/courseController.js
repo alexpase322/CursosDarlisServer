@@ -1,6 +1,7 @@
 const Course = require('../models/Course');
 const cloudinary = require('../config/cloudinary');
 const fs = require('fs');
+const { isAdmin, courseForStudent } = require('../services/courseAccess');
 
 // @desc    Crear un nuevo curso
 // @route   POST /api/courses
@@ -42,14 +43,20 @@ const createCourse = async (req, res) => {
 
 // @desc    Obtener todos los cursos
 // @route   GET /api/courses
-// @access  Público (o Privado, según prefieras)
+// @access  Privado (ver services/courseAccess.js)
 const getAllCourses = async (req, res) => {
     try {
         // .populate trae los datos del instructor en vez de solo su ID
         const courses = await Course.find()
             .populate('instructor', 'username avatar')
             .sort({ order: 1, createdAt: 1 });
-        res.json(courses);
+
+        // La admin recibe todo, como siempre (su panel lo necesita).
+        if (isAdmin(req.user)) return res.json(courses);
+
+        // Una alumna: sin datos de otras alumnas y sin los videos (el listado
+        // solo muestra portada, título, descripción y cuántos módulos hay).
+        res.json(courses.map(c => courseForStudent(c, req.user._id, { withContent: false })));
     } catch (error) {
         res.status(500).json({ message: 'Error al obtener cursos' });
     }
@@ -170,8 +177,12 @@ const getCourse = async (req, res) => {
             .populate('modules'); // Traeremos los módulos también
         
         if (!course) return res.status(404).json({ message: 'Curso no encontrado' });
-        
-        res.json(course);
+
+        if (isAdmin(req.user)) return res.json(course);
+
+        // Una alumna: sin `students` ni `completedBy` (ids de otras alumnas);
+        // cada clase trae `completed` calculado solo para ella.
+        res.json(courseForStudent(course, req.user._id, { withContent: true }));
     } catch (error) {
         res.status(500).json({ message: 'Error al obtener curso' });
     }

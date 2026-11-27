@@ -2,22 +2,25 @@ const express = require('express');
 const router = express.Router();
 const { createCourse, getAllCourses, getContentVault, getCourse, updateCourse, deleteCourse, addLesson, addModule, deleteLesson, deleteModule, addResource, deleteResource, updateModule, updateLesson, updateResource, reorderModules, reorderLessons, moveLesson, reorderCourses} = require('../controllers/courseController');
 const { protect, admin } = require('../middleware/authMiddleware');
+const { requireCourseAccess } = require('../services/courseAccess');
 const { singleImage } = require('../config/upload');
 
+// Las rutas que ve una alumna pasan por requireCourseAccess: la regla de quién
+// puede ver los cursos vive en services/courseAccess.js.
 router.route('/')
-    .get(protect, getAllCourses)
+    .get(protect, requireCourseAccess, getAllCourses)
     .post(protect, admin, singleImage('thumbnail'), createCourse);
 
 // Baúl de contenido. DEBE ir antes de '/:id', si no Express interpreta
 // "vault" como un id de curso y devuelve 404.
-router.get('/vault', protect, getContentVault);
+router.get('/vault', protect, requireCourseAccess, getContentVault);
 
 // Reordenar el listado de cursos. También antes de '/:id' por el mismo motivo.
 router.put('/reorder', protect, admin, reorderCourses);
 
 // Rutas específicas por ID (GET, PUT, DELETE)
 router.route('/:id')
-    .get(protect, getCourse)
+    .get(protect, requireCourseAccess, getCourse)
     .put(protect, admin, singleImage('thumbnail'), updateCourse)
     .delete(protect, admin, deleteCourse);
 
