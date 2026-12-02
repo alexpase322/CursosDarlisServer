@@ -1,7 +1,7 @@
 // Configuración del programa de afiliadas.
 // Las claves STRIPE_PRICE_* las rellena el admin en .env con los IDs reales de Stripe.
 
-// PLANES A LA VENTA hoy: solo mensual ($50) y pago único ($297).
+// PLANES A LA VENTA hoy: solo mensual ($50) y pago único ($457; hasta el 2026-12-02 fue $297).
 // `quarterly` y `yearly` quedan DESCONTINUADOS: ya no se ofrecen en la landing,
 // pero se mantienen aquí para que las alumnas que ya los tienen sigan renovando
 // y generando su comisión correctamente. No borrar.
@@ -28,7 +28,7 @@ const prices = {
     monthly: 50,
     quarterly: 120,   // legacy
     yearly: 397,      // legacy
-    lifetime: 297     // → comisión del 80% = $237.60
+    lifetime: 457     // → comisión del 80% = $365.60
 };
 
 // Planes de pago único (Stripe checkout en mode:'payment', no 'subscription').
@@ -56,7 +56,7 @@ for (const id of KNOWN_LIFETIME_PRICE_IDS) stripePriceMap[id] = 'lifetime';
 // La cuenta de Stripe también recibe pagos de OTROS negocios cuyos montos se
 // parecen ($199, $250, $170…). Adivinar el plan por el monto daba accesos por
 // error, así que la fuente de verdad es el PRODUCTO de Stripe.
-// Ventaja: un producto puede tener varios precios (hoy $297, mañana otro) y
+// Ventaja: un producto puede tener varios precios (antes $297, hoy $457) y
 // todos quedan cubiertos sin tocar código.
 // ─────────────────────────────────────────────────────────────────────────
 const arquitectaProducts = {
@@ -206,9 +206,10 @@ function inferPlan({ priceId, lineItem, amountUSD } = {}) {
     const recurring = (price && price.recurring) || (lineItem && lineItem.recurring);
     const amt = Number(amountUSD);
 
-    // Pago único: no tiene `recurring`. Si el monto está en el rango de lifetime, lo marcamos.
+    // Pago único: no tiene `recurring`. De los planes de Arquitecta solo el vitalicio
+    // se cobra así, a $297 (precio viejo) o $457 (precio actual), así que no hay tope.
     if (price && !recurring) {
-        if (Number.isFinite(amt) && amt >= 200 && amt < 300) return 'lifetime';
+        if (Number.isFinite(amt) && amt >= 200) return 'lifetime';
     }
 
     if (recurring && recurring.interval) {
@@ -222,8 +223,9 @@ function inferPlan({ priceId, lineItem, amountUSD } = {}) {
 
     if (Number.isFinite(amt) && amt > 0) {
         // Buckets tolerantes (descuentos, impuestos, redondeo Stripe).
-        if (amt >= 300) return 'yearly';
-        if (amt >= 200) return 'lifetime';   // pago único
+        if (amt >= 440) return 'lifetime';   // pago único a $457
+        if (amt >= 300) return 'yearly';     // anual legacy, $397
+        if (amt >= 200) return 'lifetime';   // pago único al precio viejo, $297
         if (amt >= 90)  return 'quarterly';
         if (amt >= 1)   return 'monthly';
     }
