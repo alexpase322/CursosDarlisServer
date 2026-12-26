@@ -40,6 +40,9 @@ const userSchema = new mongoose.Schema({
     weekDaysSet: { type: [String], default: [] },        // 'YYYY-WW-N' para detectar full_week
     lastReminderSentAt: { type: Date, default: null },
     lastReminderType: { type: String, default: null },
+    // Recordatorio de segunda cuota (lo manda la admin desde /admin/recordatorio-cuota).
+    installmentReminderSentAt: { type: Date, default: null },
+    installmentReminderCount: { type: Number, default: 0 },
     resetPasswordExpire: { type: Date },
     subscription: {
         id: String,

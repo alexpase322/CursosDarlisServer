@@ -22,6 +22,7 @@ const { recalculateAllAchievements, recalculateAllRanksEndpoint, getRanksOvervie
 const { listPayments, diagnose } = require('../controllers/admin.payments.controller');
 const { reassignReferrer, getUserReferrerInfo } = require('../controllers/admin.referrer.controller');
 const { getPromo, updatePromo } = require('../controllers/admin.promos.controller');
+const { listInstallmentReminders, previewInstallmentReminder, sendInstallmentReminders } = require('../controllers/admin.installments.controller');
 
 router.use(protect, admin);
 
@@ -60,5 +61,10 @@ router.put('/users/:userId/referrer', reassignReferrer);
 
 router.get('/promos/quarterly', getPromo);
 router.put('/promos/quarterly', updatePromo);
+
+// Recordatorio de segunda cuota
+router.get('/installment-reminders', listInstallmentReminders);
+router.get('/installment-reminders/:userId/preview', previewInstallmentReminder);
+router.post('/installment-reminders/send', sendInstallmentReminders);
 
 module.exports = router;
