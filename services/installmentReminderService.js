@@ -43,9 +43,10 @@ function dueDateFrom(date) {
     return { y: nextY, m: nextM, d: Math.min(d, daysInMonth(nextY, nextM)) };
 }
 
-// Plazo que se da en el correo cuando la fecha límite ya pasó, contado desde
-// el día del envío. Es solo el texto: nada elimina usuarias automáticamente,
-// eso lo hace la admin a mano desde el panel.
+// Días para pagar contados desde la fecha de pago de cada alumna, no desde el
+// día del envío: si le tocaba el 3 de diciembre, el plazo es hasta el 6.
+// Es solo el texto: nada elimina usuarias automáticamente, eso lo hace la
+// admin a mano desde el panel.
 const GRACE_DAYS = 3;
 
 function addDays({ y, m, d }, days) {
@@ -66,22 +67,27 @@ const escapeHtml = (s) => String(s)
     .replace(/'/g, '&#39;');
 
 // `today` existe para las pruebas; en el servidor es la fecha actual.
-// Si la fecha límite ya pasó, el correo da GRACE_DAYS días más y avisa que,
-// si no paga, se eliminará su usuario.
+// El plazo es siempre la fecha de pago + GRACE_DAYS; `today` solo cambia si se
+// dice en presente o en pasado, y si se avisa que ese plazo ya venció.
 function buildInstallmentEmail({ name, paidAt, today = new Date() }) {
     const displayName = (name || '').trim() || 'Arquitecta';
     const lastPaidLabel = formatDayMonthEs(localDateParts(paidAt));
     const due = dueDateFrom(paidAt);
     const dueLabel = formatDayMonthEs(due);
-    const sentOn = localDateParts(today);
-    const isOverdue = isoDay(due) < isoDay(sentOn);
-    const graceLabel = formatDayMonthEs(addDays(sentOn, GRACE_DAYS));
+    const lastDay = addDays(due, GRACE_DAYS);
+    const lastDayLabel = formatDayMonthEs(lastDay);
+    const todayIso = isoDay(localDateParts(today));
+    const isOverdue = isoDay(due) < todayIso;
+    const isGraceOver = isoDay(lastDay) < todayIso;
 
     const intro = 'Te recordamos que tienes pendiente el pago de tu segunda cuota del programa Arquitecta de tu Propio Éxito.';
     // La misma frase para el texto y el HTML; en el HTML se resalta el plazo.
-    const datesWith = (mark) => (isOverdue
-        ? `Tu último pago fue el ${lastPaidLabel} y la fecha para pagarla era el ${dueLabel}. Tienes ${mark(`${GRACE_DAYS} días, hasta el ${graceLabel}`)}, para realizar el pago; si no, la plataforma eliminará tu usuario.`
-        : `Tu último pago fue el ${lastPaidLabel}, así que tienes hasta el ${mark(dueLabel)} para realizarlo.`);
+    const datesWith = (mark) => [
+        `Tu último pago fue el ${lastPaidLabel} y tu fecha de pago ${isOverdue ? 'era' : 'es'} el ${mark(dueLabel)}.`,
+        isGraceOver
+            ? `A partir de esa fecha tenías ${GRACE_DAYS} días para realizar el pago, ${mark(`hasta el ${lastDayLabel}`)}. Ese plazo ya venció: si no realizas el pago, la plataforma eliminará tu usuario.`
+            : `A partir de esa fecha tienes ${GRACE_DAYS} días para realizar el pago, ${mark(`hasta el ${lastDayLabel}`)}; si no, la plataforma eliminará tu usuario.`
+    ].join(' ');
     const datesText = datesWith((t) => t);
     const datesHtml = datesWith((t) => `<strong style="color:#905361;">${t}</strong>`);
     const reminder = `${intro} ${datesText}`;

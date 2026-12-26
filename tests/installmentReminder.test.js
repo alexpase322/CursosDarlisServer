@@ -53,29 +53,42 @@ test('el correo dice la segunda cuota, las dos fechas y cómo pagar', () => {
     assert.ok(mail.text.includes('https://wa.me/16892152124'));
 });
 
-test('a tiempo, el correo dice «tienes hasta»', () => {
-    const mail = buildInstallmentEmail({ name: 'Karla', paidAt: '2026-11-29T15:00:00Z', today: '2026-12-29T20:00:00Z' });
-    assert.equal(mail.isOverdue, false);
-    assert.ok(mail.text.includes('tienes hasta el 29 de diciembre'));
-    assert.ok(!mail.text.includes('eliminará'), 'a tiempo no se avisa de eliminar la cuenta');
-});
-
 // En el HTML las fechas van en negrita: se compara el texto visible.
 const visibleBodies = (mail) => [mail.html.replace(/<[^>]+>/g, ''), mail.text];
+const assertSays = (mail, phrase) => {
+    for (const body of visibleBodies(mail)) assert.ok(body.includes(phrase), `falta «${phrase}» en:\n${body}`);
+};
 
-test('vencida, el correo da 3 días y avisa que se eliminará el usuario', () => {
-    const mail = buildInstallmentEmail({ name: 'Lucía', paidAt: '2026-11-15T15:00:00Z', today: '2026-12-24T15:00:00Z' });
-    assert.equal(mail.isOverdue, true);
-    for (const body of visibleBodies(mail)) {
-        assert.ok(body.includes('Tu último pago fue el 15 de noviembre y la fecha para pagarla era el 15 de diciembre.'));
-        assert.ok(body.includes('Tienes 3 días, hasta el 27 de diciembre, para realizar el pago; si no, la plataforma eliminará tu usuario.'));
-    }
+// Los 3 días se cuentan desde la fecha de pago de cada alumna, no desde el envío.
+test('antes de la fecha de pago, el plazo es la fecha + 3 días', () => {
+    const mail = buildInstallmentEmail({ name: 'Karla', paidAt: '2026-11-10T15:00:00Z', today: '2026-12-10T20:00:00Z' });
+    assert.equal(mail.isOverdue, false);
+    assertSays(mail, 'Tu último pago fue el 10 de noviembre y tu fecha de pago es el 10 de diciembre.');
+    assertSays(mail, 'A partir de esa fecha tienes 3 días para realizar el pago, hasta el 13 de diciembre; si no, la plataforma eliminará tu usuario.');
 });
 
-test('los 3 días se cuentan en hora de Florida y pasan bien de mes y de año', () => {
-    // 03:00 UTC del 31 = 22:00 del 30 en Florida; 3 días después es el 2 de enero.
-    const mail = buildInstallmentEmail({ name: 'Lucía', paidAt: '2026-11-15T15:00:00Z', today: '2026-12-31T03:00:00Z' });
-    for (const body of visibleBodies(mail)) assert.ok(body.includes('hasta el 2 de enero,'));
+test('dentro de los 3 días, el plazo sigue siendo la fecha + 3 días', () => {
+    // 03:00 UTC del 7 = 22:00 del 6 en Florida: todavía es el último día.
+    const mail = buildInstallmentEmail({ name: 'Lucía', paidAt: '2026-11-03T15:00:00Z', today: '2026-12-07T03:00:00Z' });
+    assert.equal(mail.isOverdue, true);
+    assertSays(mail, 'Tu último pago fue el 3 de noviembre y tu fecha de pago era el 3 de diciembre.');
+    assertSays(mail, 'A partir de esa fecha tienes 3 días para realizar el pago, hasta el 6 de diciembre; si no, la plataforma eliminará tu usuario.');
+});
+
+test('pasados los 3 días, dice que el plazo era hasta la fecha + 3 y que ya venció', () => {
+    const mail = buildInstallmentEmail({ name: 'Lucía', paidAt: '2026-11-03T15:00:00Z', today: '2026-12-26T15:00:00Z' });
+    assertSays(mail, 'Tu último pago fue el 3 de noviembre y tu fecha de pago era el 3 de diciembre.');
+    assertSays(mail, 'A partir de esa fecha tenías 3 días para realizar el pago, hasta el 6 de diciembre.');
+    assertSays(mail, 'Ese plazo ya venció: si no realizas el pago, la plataforma eliminará tu usuario.');
+    for (const body of visibleBodies(mail)) assert.ok(!body.includes('29 de diciembre'), 'no cuenta desde el día del envío');
+});
+
+test('enviados el mismo día, cada alumna tiene su propio plazo', () => {
+    const today = '2026-12-26T15:00:00Z';
+    assertSays(buildInstallmentEmail({ name: 'A', paidAt: '2026-11-15T15:00:00Z', today }), 'hasta el 18 de diciembre');
+    assertSays(buildInstallmentEmail({ name: 'B', paidAt: '2026-11-25T15:00:00Z', today }), 'hasta el 28 de diciembre');
+    // Pasa bien de mes y de año.
+    assertSays(buildInstallmentEmail({ name: 'C', paidAt: '2026-11-29T15:00:00Z', today }), 'hasta el 1 de enero');
 });
 
 test('el nombre se escapa en el HTML del correo', () => {
