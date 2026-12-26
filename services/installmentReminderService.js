@@ -8,7 +8,6 @@
 
 const TIME_ZONE = 'America/New_York';
 
-const BEACONS_URL = process.env.BEACONS_CUOTA_URL || 'https://shop.beacons.ai/darlisfrancofv';
 const WHATSAPP_LABEL = '+1 (689) 215-2124';
 const WHATSAPP_URL = `https://wa.me/16892152124?text=${encodeURIComponent(
     'Hola Darlis, quiero pagar mi segunda cuota de Arquitecta de tu Propio Éxito.'
@@ -44,6 +43,16 @@ function dueDateFrom(date) {
     return { y: nextY, m: nextM, d: Math.min(d, daysInMonth(nextY, nextM)) };
 }
 
+// Plazo que se da en el correo cuando la fecha límite ya pasó, contado desde
+// el día del envío. Es solo el texto: nada elimina usuarias automáticamente,
+// eso lo hace la admin a mano desde el panel.
+const GRACE_DAYS = 3;
+
+function addDays({ y, m, d }, days) {
+    const t = new Date(Date.UTC(y, m - 1, d + days));
+    return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
+}
+
 const formatDayMonthEs = ({ m, d }) => `${d} de ${MONTHS_ES[m - 1]}`;
 
 // 'YYYY-MM-DD', para ordenar y comparar en la lista del panel.
@@ -57,23 +66,26 @@ const escapeHtml = (s) => String(s)
     .replace(/'/g, '&#39;');
 
 // `today` existe para las pruebas; en el servidor es la fecha actual.
-// Si la fecha límite ya pasó, el correo no la presenta como plazo.
+// Si la fecha límite ya pasó, el correo da GRACE_DAYS días más y avisa que,
+// si no paga, se eliminará su usuario.
 function buildInstallmentEmail({ name, paidAt, today = new Date() }) {
     const displayName = (name || '').trim() || 'Arquitecta';
     const lastPaidLabel = formatDayMonthEs(localDateParts(paidAt));
     const due = dueDateFrom(paidAt);
     const dueLabel = formatDayMonthEs(due);
-    const isOverdue = isoDay(due) < isoDay(localDateParts(today));
+    const sentOn = localDateParts(today);
+    const isOverdue = isoDay(due) < isoDay(sentOn);
+    const graceLabel = formatDayMonthEs(addDays(sentOn, GRACE_DAYS));
 
     const intro = 'Te recordamos que tienes pendiente el pago de tu segunda cuota del programa Arquitecta de tu Propio Éxito.';
-    const datesText = isOverdue
-        ? `Tu último pago fue el ${lastPaidLabel} y la fecha para pagarla era el ${dueLabel}. Te pedimos realizar el pago lo antes posible.`
-        : `Tu último pago fue el ${lastPaidLabel}, así que tienes hasta el ${dueLabel} para realizarlo.`;
-    const datesHtml = isOverdue
-        ? `Tu último pago fue el ${lastPaidLabel} y la fecha para pagarla era el <strong style="color:#905361;">${dueLabel}</strong>. Te pedimos realizar el pago lo antes posible.`
-        : `Tu último pago fue el ${lastPaidLabel}, así que tienes hasta el <strong style="color:#905361;">${dueLabel}</strong> para realizarlo.`;
+    // La misma frase para el texto y el HTML; en el HTML se resalta el plazo.
+    const datesWith = (mark) => (isOverdue
+        ? `Tu último pago fue el ${lastPaidLabel} y la fecha para pagarla era el ${dueLabel}. Tienes ${mark(`${GRACE_DAYS} días, hasta el ${graceLabel}`)}, para realizar el pago; si no, la plataforma eliminará tu usuario.`
+        : `Tu último pago fue el ${lastPaidLabel}, así que tienes hasta el ${mark(dueLabel)} para realizarlo.`);
+    const datesText = datesWith((t) => t);
+    const datesHtml = datesWith((t) => `<strong style="color:#905361;">${t}</strong>`);
     const reminder = `${intro} ${datesText}`;
-    const howToPay = `Puedes pagarla en Beacons o comunicarte con Darlis al ${WHATSAPP_LABEL} por WhatsApp.`;
+    const howToPay = `Para pagarla, comunícate con Darlis al ${WHATSAPP_LABEL} por WhatsApp.`;
 
     const text = [
         `Hola, ${displayName}:`,
@@ -82,7 +94,6 @@ function buildInstallmentEmail({ name, paidAt, today = new Date() }) {
         '',
         howToPay,
         '',
-        `Pagar en Beacons: ${BEACONS_URL}`,
         `WhatsApp de Darlis: ${WHATSAPP_URL}`,
         '',
         'Gracias por ser parte de Arquitecta de tu Propio Éxito.'
@@ -104,10 +115,7 @@ function buildInstallmentEmail({ name, paidAt, today = new Date() }) {
       </p>
       <p style="margin:0 0 16px;font-size:15px;line-height:1.6;">${escapeHtml(howToPay)}</p>
       <div style="text-align:center;">
-        <a href="${escapeHtml(BEACONS_URL)}" style="display:inline-block;margin:6px;padding:12px 24px;background:#905361;color:#fff;font-weight:700;text-decoration:none;border-radius:12px;">
-          Pagar en Beacons
-        </a>
-        <a href="${escapeHtml(WHATSAPP_URL)}" style="display:inline-block;margin:6px;padding:12px 24px;background:#fff;color:#905361;border:2px solid #905361;font-weight:700;text-decoration:none;border-radius:12px;">
+        <a href="${escapeHtml(WHATSAPP_URL)}" style="display:inline-block;margin:6px;padding:12px 24px;background:#905361;color:#fff;font-weight:700;text-decoration:none;border-radius:12px;">
           Escribir a Darlis por WhatsApp
         </a>
       </div>
@@ -285,7 +293,6 @@ module.exports = {
     previewFor,
     sendReminders,
     TIME_ZONE,
-    BEACONS_URL,
     WHATSAPP_URL,
     WHATSAPP_LABEL,
     localDateParts,
